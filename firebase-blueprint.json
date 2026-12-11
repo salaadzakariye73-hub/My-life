@@ -1,0 +1,552 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private personal profile and configuration settings owned strictly by the authenticated user.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 180 },
+        "language": { "type": "string", "enum": ["en", "so"] },
+        "theme": { "type": "string", "enum": ["light", "dark", "system"] },
+        "currency": { "type": "string", "enum": ["USD", "SOS"] },
+        "exchangeRateSosPerUsd": { "type": "number" },
+        "exchangeRateDate": { "type": "string", "maxLength": 40 },
+        "timezone": { "type": "string", "maxLength": 64 },
+        "birthDate": { "type": "string", "maxLength": 40 },
+        "bio": { "type": "string", "maxLength": 4000 },
+        "photoFileId": { "type": "string", "maxLength": 128 },
+        "aiEnabled": { "type": "boolean" },
+        "aiShareModules": { "type": "array" },
+        "quietHoursStart": { "type": "string", "maxLength": 16 },
+        "quietHoursEnd": { "type": "string", "maxLength": 16 },
+        "notificationsEnabled": { "type": "boolean" },
+        "prayerMethod": { "type": "string", "maxLength": 40 },
+        "accountMode": { "type": "string", "enum": ["private_testing", "public"] },
+        "clientUpdatedAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "displayName", "language", "theme", "currency", "clientUpdatedAtMs", "createdAt", "updatedAt"]
+    },
+    "Subject": {
+      "title": "Subject",
+      "description": "Academic subject in Education Management.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "category": { "type": "string", "maxLength": 80 },
+        "priority": { "type": "string", "enum": ["low", "medium", "high"] },
+        "progress": { "type": "number" },
+        "targetHours": { "type": "number" },
+        "loggedMinutes": { "type": "number" },
+        "clientUpdatedAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "category", "priority", "progress", "clientUpdatedAtMs", "createdAt", "updatedAt"]
+    },
+    "Lesson": {
+      "title": "Lesson",
+      "description": "Chapter or lesson inside an educational subject.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subjectId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "chapter": { "type": "string", "maxLength": 120 },
+        "title": { "type": "string", "maxLength": 180 },
+        "notes": { "type": "string", "maxLength": 8000 },
+        "targetMinutes": { "type": "number" },
+        "durationMinutes": { "type": "number" },
+        "completed": { "type": "boolean" },
+        "orderIndex": { "type": "number" },
+        "clientUpdatedAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "subjectId", "title", "completed", "clientUpdatedAtMs", "createdAt", "updatedAt"]
+    },
+    "LearningMaterial": {
+      "title": "LearningMaterial",
+      "description": "Uploaded PDF, image, document, or note with reader state.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subjectId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "fileType": { "type": "string", "maxLength": 60 },
+        "fileId": { "type": "string", "maxLength": 128 },
+        "fileName": { "type": "string", "maxLength": 200 },
+        "fileSize": { "type": "number" },
+        "inlineText": { "type": "string", "maxLength": 50000 },
+        "tags": { "type": "array" },
+        "completed": { "type": "boolean" },
+        "lastPage": { "type": "number" },
+        "totalPages": { "type": "number" },
+        "bookmarks": { "type": "array" },
+        "readingNotes": { "type": "string", "maxLength": 12000 },
+        "highlights": { "type": "array" },
+        "clientUpdatedAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "subjectId", "title", "fileType", "completed", "clientUpdatedAtMs", "createdAt", "updatedAt"]
+    },
+    "StudySession": {
+      "title": "StudySession",
+      "description": "Planned daily or weekly study session.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subjectId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 180 },
+        "date": { "type": "string", "maxLength": 24 },
+        "startTime": { "type": "string", "maxLength": 16 },
+        "durationMinutes": { "type": "number" },
+        "priority": { "type": "string", "enum": ["low", "medium", "high"] },
+        "completed": { "type": "boolean" },
+        "reminderMinutes": { "type": "number" },
+        "clientUpdatedAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "subjectId", "title", "date", "startTime", "durationMinutes", "priority", "completed", "clientUpdatedAtMs", "createdAt", "updatedAt"]
+    },
+    "Skill": {
+      "title": "Skill",
+      "description": "Practical or professional skill tracked in Skills Development.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 140 },
+        "category": { "type": "string", "maxLength": 80 },
+        "currentLevel": { "type": "string", "enum": ["beginner", "intermediate", "advanced", "expert"] },
+        "targetLevel": { "type": "string", "enum": ["beginner", "intermediate", "advanced", "expert"] },
+        "priority": { "type": "string", "enum": ["low", "medium", "high"] },
+        "targetDate": { "type": "string", "maxLength": 24 },
+        "progress": { "type": "number" },
+        "hoursLogged": { "type": "number" },
+        "projectsCompleted": { "type": "number" },
+        "clientUpdatedAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "category", "currentLevel", "targetLevel", "priority", "progress", "clientUpdatedAtMs", "createdAt", "updatedAt"]
+    },
+    "SkillResource": {
+      "title": "SkillResource",
+      "description": "Course, module, lesson, link, exercise, or project belonging to a skill.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "skillId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["youtube", "course", "website", "pdf", "exercise", "project", "note"] },
+        "title": { "type": "string", "maxLength": 180 },
+        "url": { "type": "string", "maxLength": 500 },
+        "moduleName": { "type": "string", "maxLength": 140 },
+        "notes": { "type": "string", "maxLength": 8000 },
+        "completed": { "type": "boolean" },
+        "durationMinutes": { "type": "number" },
+        "clientUpdatedAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "skillId", "type", "title", "completed", "clientUpdatedAtMs", "createdAt", "updatedAt"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Personal finance income or expense record.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["income", "expense"] },
+        "name": { "type": "string", "maxLength": 160 },
+        "amount": { "type": "number" },
+        "currency": { "type": "string", "enum": ["USD", "SOS"] },
+        "category": { "type": "string", "maxLength": 80 },
+        "date": { "type": "string", "maxLength": 24 },
+        "sourceOrMethod": { "type": "string", "maxLength": 100 },
+        "recurring": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "clientUpdatedAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "type", "name", "amount", "currency", "category", "date", "recurring", "clientUpdatedAtMs", "createdAt", "updatedAt"]
+    },
+    "Budget": {
+      "title": "Budget",
+      "description": "Category spending limit for weekly or monthly budgeting.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "category": { "type": "string", "maxLength": 80 },
+        "period": { "type": "string", "enum": ["weekly", "monthly"] },
+        "limitAmount": { "type": "number" },
+        "currency": { "type": "string", "enum": ["USD", "SOS"] },
+        "warningThreshold": { "type": "number" },
+        "clientUpdatedAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "category", "period", "limitAmount", "currency", "clientUpdatedAtMs", "createdAt", "updatedAt"]
+    },
+    "SavingsGoal": {
+      "title": "SavingsGoal",
+      "description": "Financial savings goal with contributions.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 160 },
+        "targetAmount": { "type": "number" },
+        "currentAmount": { "type": "number" },
+        "currency": { "type": "string", "enum": ["USD", "SOS"] },
+        "targetDate": { "type": "string", "maxLength": 24 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "clientUpdatedAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "targetAmount", "currentAmount", "currency", "clientUpdatedAtMs", "createdAt", "updatedAt"]
+    },
+    "Debt": {
+      "title": "Debt",
+      "description": "Debt owed by or owed to the user.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "direction": { "type": "string", "enum": ["owed_by_me", "owed_to_me"] },
+        "counterparty": { "type": "string", "maxLength": 140 },
+        "originalAmount": { "type": "number" },
+        "remainingAmount": { "type": "number" },
+        "currency": { "type": "string", "enum": ["USD", "SOS"] },
+        "dueDate": { "type": "string", "maxLength": 24 },
+        "status": { "type": "string", "enum": ["open", "partial", "settled"] },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "clientUpdatedAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "direction", "counterparty", "originalAmount", "remainingAmount", "currency", "status", "clientUpdatedAtMs", "createdAt", "updatedAt"]
+    },
+    "HealthRecord": {
+      "title": "HealthRecord",
+      "description": "Sensitive medical record, lab report, or prescription.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 180 },
+        "recordDate": { "type": "string", "maxLength": 24 },
+        "facility": { "type": "string", "maxLength": 140 },
+        "docType": { "type": "string", "enum": ["lab_report", "prescription", "imaging", "clinical_note", "other"] },
+        "notes": { "type": "string", "maxLength": 6000 },
+        "fileId": { "type": "string", "maxLength": 128 },
+        "fileName": { "type": "string", "maxLength": 200 },
+        "aiSummary": { "type": "string", "maxLength": 12000 },
+        "allowOfflineCache": { "type": "boolean" },
+        "clientUpdatedAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "recordDate", "docType", "allowOfflineCache", "clientUpdatedAtMs", "createdAt", "updatedAt"]
+    },
+    "HealthMeasurement": {
+      "title": "HealthMeasurement",
+      "description": "Vital health measurement log.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "metricType": { "type": "string", "enum": ["blood_pressure", "heart_rate", "temperature", "weight", "glucose", "custom"] },
+        "customLabel": { "type": "string", "maxLength": 80 },
+        "valuePrimary": { "type": "number" },
+        "valueSecondary": { "type": "number" },
+        "unit": { "type": "string", "maxLength": 32 },
+        "measuredAt": { "type": "string", "maxLength": 40 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "clientUpdatedAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "metricType", "valuePrimary", "unit", "measuredAt", "clientUpdatedAtMs", "createdAt", "updatedAt"]
+    },
+    "PrayerLog": {
+      "title": "PrayerLog",
+      "description": "Daily five prayers tracking log.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "maxLength": 24 },
+        "fajr": { "type": "string", "enum": ["pending", "on_time", "late", "missed"] },
+        "dhuhr": { "type": "string", "enum": ["pending", "on_time", "late", "missed"] },
+        "asr": { "type": "string", "enum": ["pending", "on_time", "late", "missed"] },
+        "maghrib": { "type": "string", "enum": ["pending", "on_time", "late", "missed"] },
+        "isha": { "type": "string", "enum": ["pending", "on_time", "late", "missed"] },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "clientUpdatedAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "date", "fajr", "dhuhr", "asr", "maghrib", "isha", "clientUpdatedAtMs", "createdAt", "updatedAt"]
+    },
+    "QuranLog": {
+      "title": "QuranLog",
+      "description": "Qur'an reading, memorization, and revision log.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "surah": { "type": "string", "maxLength": 80 },
+        "ayahFrom": { "type": "number" },
+        "ayahTo": { "type": "number" },
+        "mode": { "type": "string", "enum": ["reading", "memorization", "revision"] },
+        "targetAyahs": { "type": "number" },
+        "completedAyahs": { "type": "number" },
+        "reflection": { "type": "string", "maxLength": 4000 },
+        "date": { "type": "string", "maxLength": 24 },
+        "clientUpdatedAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "surah", "mode", "completedAyahs", "date", "clientUpdatedAtMs", "createdAt", "updatedAt"]
+    },
+    "AdhkarLog": {
+      "title": "AdhkarLog",
+      "description": "Adhkar completion and Islamic learning resources.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["morning_adhkar", "evening_adhkar", "dhikr_goal", "islamic_course"] },
+        "title": { "type": "string", "maxLength": 180 },
+        "url": { "type": "string", "maxLength": 500 },
+        "targetCount": { "type": "number" },
+        "completedCount": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 4000 },
+        "completed": { "type": "boolean" },
+        "date": { "type": "string", "maxLength": 24 },
+        "clientUpdatedAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "type", "title", "completed", "date", "clientUpdatedAtMs", "createdAt", "updatedAt"]
+    },
+    "Task": {
+      "title": "Task",
+      "description": "Daily planner task or scheduled calendar event.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 180 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "date": { "type": "string", "maxLength": 24 },
+        "startTime": { "type": "string", "maxLength": 16 },
+        "endTime": { "type": "string", "maxLength": 16 },
+        "priority": { "type": "string", "enum": ["low", "medium", "high"] },
+        "category": { "type": "string", "maxLength": 80 },
+        "recurring": { "type": "string", "enum": ["none", "daily", "weekly", "monthly"] },
+        "reminderMinutes": { "type": "number" },
+        "completed": { "type": "boolean" },
+        "clientUpdatedAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "date", "priority", "recurring", "completed", "clientUpdatedAtMs", "createdAt", "updatedAt"]
+    },
+    "Habit": {
+      "title": "Habit",
+      "description": "Daily or weekly habit with streak history.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 140 },
+        "frequency": { "type": "string", "enum": ["daily", "weekly", "custom"] },
+        "targetPerWeek": { "type": "number" },
+        "category": { "type": "string", "maxLength": 80 },
+        "completedDates": { "type": "array" },
+        "currentStreak": { "type": "number" },
+        "bestStreak": { "type": "number" },
+        "clientUpdatedAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "frequency", "completedDates", "currentStreak", "bestStreak", "clientUpdatedAtMs", "createdAt", "updatedAt"]
+    },
+    "Goal": {
+      "title": "Goal",
+      "description": "Personal, educational, financial, health, or skill goal with milestones.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 180 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "horizon": { "type": "string", "enum": ["short", "medium", "long"] },
+        "category": { "type": "string", "enum": ["personal", "education", "finance", "health", "skills", "worship"] },
+        "targetDate": { "type": "string", "maxLength": 24 },
+        "priority": { "type": "string", "enum": ["low", "medium", "high"] },
+        "status": { "type": "string", "enum": ["active", "completed", "delayed", "paused"] },
+        "progress": { "type": "number" },
+        "milestones": { "type": "array" },
+        "clientUpdatedAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "horizon", "category", "priority", "status", "progress", "milestones", "clientUpdatedAtMs", "createdAt", "updatedAt"]
+    },
+    "JournalEntry": {
+      "title": "JournalEntry",
+      "description": "Personal growth journal reflection or lesson learned.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "maxLength": 24 },
+        "entryType": { "type": "string", "enum": ["reflection", "lesson", "achievement", "challenge", "plan"] },
+        "title": { "type": "string", "maxLength": 180 },
+        "content": { "type": "string", "maxLength": 10000 },
+        "mood": { "type": "string", "maxLength": 40 },
+        "clientUpdatedAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "date", "entryType", "title", "content", "clientUpdatedAtMs", "createdAt", "updatedAt"]
+    },
+    "PersonRecord": {
+      "title": "PersonRecord",
+      "description": "Family or important person record in Life Memories.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "maxLength": 140 },
+        "relationship": { "type": "string", "maxLength": 80 },
+        "birthDate": { "type": "string", "maxLength": 40 },
+        "isApproximateBirth": { "type": "boolean" },
+        "isDeceased": { "type": "boolean" },
+        "deathDate": { "type": "string", "maxLength": 40 },
+        "isApproximateDeath": { "type": "boolean" },
+        "biography": { "type": "string", "maxLength": 8000 },
+        "photoFileId": { "type": "string", "maxLength": 128 },
+        "notes": { "type": "string", "maxLength": 4000 },
+        "clientUpdatedAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "fullName", "relationship", "isDeceased", "clientUpdatedAtMs", "createdAt", "updatedAt"]
+    },
+    "MemoryEvent": {
+      "title": "MemoryEvent",
+      "description": "Life timeline event, milestone, or photo memory.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 180 },
+        "eventDate": { "type": "string", "maxLength": 40 },
+        "isApproximateDate": { "type": "boolean" },
+        "category": { "type": "string", "maxLength": 80 },
+        "location": { "type": "string", "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 8000 },
+        "relatedPersonIds": { "type": "array" },
+        "photoFileId": { "type": "string", "maxLength": 128 },
+        "clientUpdatedAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "eventDate", "isApproximateDate", "category", "clientUpdatedAtMs", "createdAt", "updatedAt"]
+    },
+    "AIConversation": {
+      "title": "AIConversation",
+      "description": "AI Personal Assistant conversation history.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 180 },
+        "messages": { "type": "array" },
+        "clientUpdatedAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "messages", "clientUpdatedAtMs", "createdAt", "updatedAt"]
+    },
+    "AIApproval": {
+      "title": "AIApproval",
+      "description": "Proposed AI action requiring user approval and logged in history.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actionType": { "type": "string", "maxLength": 80 },
+        "module": { "type": "string", "maxLength": 80 },
+        "summary": { "type": "string", "maxLength": 500 },
+        "payload": { "type": "object" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected", "executed"] },
+        "clientUpdatedAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "actionType", "module", "summary", "status", "clientUpdatedAtMs", "createdAt", "updatedAt"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "Centralized reminder or alert.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 180 },
+        "body": { "type": "string", "maxLength": 1000 },
+        "category": { "type": "string", "maxLength": 60 },
+        "dueAt": { "type": "string", "maxLength": 40 },
+        "read": { "type": "boolean" },
+        "dismissed": { "type": "boolean" },
+        "sourceModule": { "type": "string", "maxLength": 60 },
+        "clientUpdatedAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "category", "read", "dismissed", "clientUpdatedAtMs", "createdAt", "updatedAt"]
+    },
+    "FeedbackLog": {
+      "title": "FeedbackLog",
+      "description": "Private 1-month testing bug report, feature request, or activity audit log.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["bug", "feature", "audit"] },
+        "module": { "type": "string", "maxLength": 80 },
+        "title": { "type": "string", "maxLength": 180 },
+        "details": { "type": "string", "maxLength": 4000 },
+        "status": { "type": "string", "enum": ["open", "resolved", "logged"] },
+        "clientUpdatedAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "type", "module", "title", "status", "clientUpdatedAtMs", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "Owner-isolated user profile and preferences" },
+    "/subjects/{subjectId}": { "schema": { "$ref": "#/entities/Subject" }, "description": "User education subjects" },
+    "/lessons/{lessonId}": { "schema": { "$ref": "#/entities/Lesson" }, "description": "User education lessons" },
+    "/materials/{materialId}": { "schema": { "$ref": "#/entities/LearningMaterial" }, "description": "User uploaded study materials" },
+    "/studySessions/{sessionId}": { "schema": { "$ref": "#/entities/StudySession" }, "description": "User study schedule sessions" },
+    "/skills/{skillId}": { "schema": { "$ref": "#/entities/Skill" }, "description": "User skills" },
+    "/skillResources/{resourceId}": { "schema": { "$ref": "#/entities/SkillResource" }, "description": "User skill resources and projects" },
+    "/transactions/{txId}": { "schema": { "$ref": "#/entities/Transaction" }, "description": "User financial transactions" },
+    "/budgets/{budgetId}": { "schema": { "$ref": "#/entities/Budget" }, "description": "User category budgets" },
+    "/savingsGoals/{goalId}": { "schema": { "$ref": "#/entities/SavingsGoal" }, "description": "User savings goals" },
+    "/debts/{debtId}": { "schema": { "$ref": "#/entities/Debt" }, "description": "User debts owed by or to user" },
+    "/healthRecords/{recordId}": { "schema": { "$ref": "#/entities/HealthRecord" }, "description": "User private health documents" },
+    "/healthMeasurements/{measurementId}": { "schema": { "$ref": "#/entities/HealthMeasurement" }, "description": "User vital measurements" },
+    "/prayerLogs/{logId}": { "schema": { "$ref": "#/entities/PrayerLog" }, "description": "User daily prayer logs" },
+    "/quranLogs/{logId}": { "schema": { "$ref": "#/entities/QuranLog" }, "description": "User Qur'an reading and memorization logs" },
+    "/adhkarLogs/{logId}": { "schema": { "$ref": "#/entities/AdhkarLog" }, "description": "User adhkar and Islamic courses" },
+    "/tasks/{taskId}": { "schema": { "$ref": "#/entities/Task" }, "description": "User daily tasks and events" },
+    "/habits/{habitId}": { "schema": { "$ref": "#/entities/Habit" }, "description": "User habits and streaks" },
+    "/goals/{goalId}": { "schema": { "$ref": "#/entities/Goal" }, "description": "User goals and milestones" },
+    "/journalEntries/{entryId}": { "schema": { "$ref": "#/entities/JournalEntry" }, "description": "User growth journal entries" },
+    "/people/{personId}": { "schema": { "$ref": "#/entities/PersonRecord" }, "description": "User family and important people records" },
+    "/memories/{memoryId}": { "schema": { "$ref": "#/entities/MemoryEvent" }, "description": "User life timeline memories" },
+    "/aiConversations/{convId}": { "schema": { "$ref": "#/entities/AIConversation" }, "description": "User AI assistant conversation history" },
+    "/aiApprovals/{approvalId}": { "schema": { "$ref": "#/entities/AIApproval" }, "description": "User AI proposed action approvals" },
+    "/notifications/{notifId}": { "schema": { "$ref": "#/entities/NotificationItem" }, "description": "User reminders and alerts" },
+    "/feedbackLogs/{feedbackId}": { "schema": { "$ref": "#/entities/FeedbackLog" }, "description": "Private testing feedback and audit logs" }
+  }
+}

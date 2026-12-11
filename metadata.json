@@ -1,0 +1,6 @@
+{
+  "name": "MY LIFE OS",
+  "description": "Your Entire Life, Organized in One Intelligent System — offline-first personal operating system for education, skills, finance, health, worship, routine, goals, memories, and AI assistance.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

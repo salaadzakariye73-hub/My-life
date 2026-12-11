@@ -1,0 +1,728 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core security primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwnerCreate(data) {
+      return data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.createdAt == request.time
+        && data.updatedAt == request.time
+        && data.clientUpdatedAtMs is number;
+    }
+
+    function isOwnerUpdate(data) {
+      return existing().ownerId == request.auth.uid
+        && data.ownerId == existing().ownerId
+        && data.createdAt == existing().createdAt
+        && data.updatedAt == request.time
+        && data.clientUpdatedAtMs is number;
+    }
+
+    function optStr(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function optNum(data, key) {
+      return !(key in data) || (data[key] is number);
+    }
+
+    function optBool(data, key) {
+      return !(key in data) || (data[key] is bool);
+    }
+
+    function optStrList(data, key, maxItems) {
+      return !(key in data) || (
+        data[key] is list
+        && data[key].size() <= maxItems
+        && (data[key].size() == 0 || data[key][0] is string)
+      );
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['ownerId', 'displayName', 'language', 'theme', 'currency', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'displayName', 'email', 'language', 'theme', 'currency',
+          'exchangeRateSosPerUsd', 'exchangeRateDate', 'timezone', 'birthDate',
+          'bio', 'photoFileId', 'aiEnabled', 'aiShareModules',
+          'quietHoursStart', 'quietHoursEnd', 'notificationsEnabled',
+          'prayerMethod', 'accountMode', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.displayName is string && data.displayName.size() <= 120
+        && optStr(data, 'email', 180)
+        && data.language in ['en', 'so']
+        && data.theme in ['light', 'dark', 'system']
+        && data.currency in ['USD', 'SOS']
+        && optNum(data, 'exchangeRateSosPerUsd')
+        && optStr(data, 'exchangeRateDate', 40)
+        && optStr(data, 'timezone', 64)
+        && optStr(data, 'birthDate', 40)
+        && optStr(data, 'bio', 4000)
+        && optStr(data, 'photoFileId', 128)
+        && optBool(data, 'aiEnabled')
+        && optStrList(data, 'aiShareModules', 16)
+        && optStr(data, 'quietHoursStart', 16)
+        && optStr(data, 'quietHoursEnd', 16)
+        && optBool(data, 'notificationsEnabled')
+        && optStr(data, 'prayerMethod', 40)
+        && (!('accountMode' in data) || data.accountMode in ['private_testing', 'public'])
+        && data.clientUpdatedAtMs is number;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && isVerified() && request.auth.uid == userId;
+      allow list: if false;
+      allow create: if isValidId(userId) && isSignedIn() && isVerified()
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming())
+        && isOwnerCreate(incoming());
+      allow update: if isValidId(userId) && isSignedIn() && isVerified()
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming())
+        && isOwnerUpdate(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'email', 'language', 'theme', 'currency',
+          'exchangeRateSosPerUsd', 'exchangeRateDate', 'timezone', 'birthDate',
+          'bio', 'photoFileId', 'aiEnabled', 'aiShareModules',
+          'quietHoursStart', 'quietHoursEnd', 'notificationsEnabled',
+          'prayerMethod', 'accountMode', 'clientUpdatedAtMs', 'updatedAt'
+        ]);
+      allow delete: if isValidId(userId) && isSignedIn() && isVerified() && request.auth.uid == userId;
+    }
+
+    // Education: Subjects
+    function isValidSubject(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'category', 'priority', 'progress', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'description', 'category', 'priority', 'progress', 'targetHours', 'loggedMinutes', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && optStr(data, 'description', 2000)
+        && data.category is string && data.category.size() <= 80
+        && data.priority in ['low', 'medium', 'high']
+        && data.progress is number && data.progress >= 0 && data.progress <= 100
+        && optNum(data, 'targetHours')
+        && optNum(data, 'loggedMinutes')
+        && data.clientUpdatedAtMs is number;
+    }
+
+    match /subjects/{subjectId} {
+      allow get: if isValidId(subjectId) && isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(subjectId) && isSignedIn() && isVerified() && isValidSubject(incoming()) && isOwnerCreate(incoming());
+      allow update: if isValidId(subjectId) && isSignedIn() && isVerified() && isValidSubject(incoming()) && isOwnerUpdate(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'category', 'priority', 'progress', 'targetHours', 'loggedMinutes', 'clientUpdatedAtMs', 'updatedAt']);
+      allow delete: if isValidId(subjectId) && isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+    }
+
+    // Education: Lessons
+    function isValidLesson(data) {
+      return data.keys().hasAll(['ownerId', 'subjectId', 'title', 'completed', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'subjectId', 'chapter', 'title', 'notes', 'targetMinutes', 'durationMinutes', 'completed', 'orderIndex', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.subjectId is string && isValidId(data.subjectId)
+        && optStr(data, 'chapter', 120)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
+        && optStr(data, 'notes', 8000)
+        && optNum(data, 'targetMinutes')
+        && optNum(data, 'durationMinutes')
+        && data.completed is bool
+        && optNum(data, 'orderIndex')
+        && data.clientUpdatedAtMs is number;
+    }
+
+    match /lessons/{lessonId} {
+      allow get: if isValidId(lessonId) && isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(lessonId) && isSignedIn() && isVerified() && isValidLesson(incoming()) && isOwnerCreate(incoming());
+      allow update: if isValidId(lessonId) && isSignedIn() && isVerified() && isValidLesson(incoming()) && isOwnerUpdate(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['subjectId', 'chapter', 'title', 'notes', 'targetMinutes', 'durationMinutes', 'completed', 'orderIndex', 'clientUpdatedAtMs', 'updatedAt']);
+      allow delete: if isValidId(lessonId) && isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+    }
+
+    // Education: Materials
+    function isValidMaterial(data) {
+      return data.keys().hasAll(['ownerId', 'subjectId', 'title', 'fileType', 'completed', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'subjectId', 'title', 'description', 'fileType', 'fileId', 'fileName', 'fileSize', 'inlineText', 'tags', 'completed', 'lastPage', 'totalPages', 'bookmarks', 'readingNotes', 'highlights', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.subjectId is string && isValidId(data.subjectId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && optStr(data, 'description', 2000)
+        && data.fileType is string && data.fileType.size() <= 60
+        && optStr(data, 'fileId', 128)
+        && optStr(data, 'fileName', 200)
+        && optNum(data, 'fileSize')
+        && optStr(data, 'inlineText', 50000)
+        && optStrList(data, 'tags', 20)
+        && data.completed is bool
+        && optNum(data, 'lastPage')
+        && optNum(data, 'totalPages')
+        && (!('bookmarks' in data) || (data.bookmarks is list && data.bookmarks.size() <= 200 && (data.bookmarks.size() == 0 || data.bookmarks[0] is number)))
+        && optStr(data, 'readingNotes', 12000)
+        && (!('highlights' in data) || (data.highlights is list && data.highlights.size() <= 200 && (data.highlights.size() == 0 || data.highlights[0] is map)))
+        && data.clientUpdatedAtMs is number;
+    }
+
+    match /materials/{materialId} {
+      allow get: if isValidId(materialId) && isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(materialId) && isSignedIn() && isVerified() && isValidMaterial(incoming()) && isOwnerCreate(incoming());
+      allow update: if isValidId(materialId) && isSignedIn() && isVerified() && isValidMaterial(incoming()) && isOwnerUpdate(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['subjectId', 'title', 'description', 'fileType', 'fileId', 'fileName', 'fileSize', 'inlineText', 'tags', 'completed', 'lastPage', 'totalPages', 'bookmarks', 'readingNotes', 'highlights', 'clientUpdatedAtMs', 'updatedAt']);
+      allow delete: if isValidId(materialId) && isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+    }
+
+    // Education: Study Sessions
+    function isValidStudySession(data) {
+      return data.keys().hasAll(['ownerId', 'subjectId', 'title', 'date', 'startTime', 'durationMinutes', 'priority', 'completed', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'subjectId', 'title', 'date', 'startTime', 'durationMinutes', 'priority', 'completed', 'reminderMinutes', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.subjectId is string && isValidId(data.subjectId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
+        && data.date is string && data.date.size() <= 24
+        && data.startTime is string && data.startTime.size() <= 16
+        && data.durationMinutes is number && data.durationMinutes > 0 && data.durationMinutes <= 1440
+        && data.priority in ['low', 'medium', 'high']
+        && data.completed is bool
+        && optNum(data, 'reminderMinutes')
+        && data.clientUpdatedAtMs is number;
+    }
+
+    match /studySessions/{sessionId} {
+      allow get: if isValidId(sessionId) && isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(sessionId) && isSignedIn() && isVerified() && isValidStudySession(incoming()) && isOwnerCreate(incoming());
+      allow update: if isValidId(sessionId) && isSignedIn() && isVerified() && isValidStudySession(incoming()) && isOwnerUpdate(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['subjectId', 'title', 'date', 'startTime', 'durationMinutes', 'priority', 'completed', 'reminderMinutes', 'clientUpdatedAtMs', 'updatedAt']);
+      allow delete: if isValidId(sessionId) && isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+    }
+
+    // Skills Development
+    function isValidSkill(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'category', 'currentLevel', 'targetLevel', 'priority', 'progress', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'category', 'currentLevel', 'targetLevel', 'priority', 'targetDate', 'progress', 'hoursLogged', 'projectsCompleted', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 140
+        && data.category is string && data.category.size() <= 80
+        && data.currentLevel in ['beginner', 'intermediate', 'advanced', 'expert']
+        && data.targetLevel in ['beginner', 'intermediate', 'advanced', 'expert']
+        && data.priority in ['low', 'medium', 'high']
+        && optStr(data, 'targetDate', 24)
+        && data.progress is number && data.progress >= 0 && data.progress <= 100
+        && optNum(data, 'hoursLogged')
+        && optNum(data, 'projectsCompleted')
+        && data.clientUpdatedAtMs is number;
+    }
+
+    match /skills/{skillId} {
+      allow get: if isValidId(skillId) && isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(skillId) && isSignedIn() && isVerified() && isValidSkill(incoming()) && isOwnerCreate(incoming());
+      allow update: if isValidId(skillId) && isSignedIn() && isVerified() && isValidSkill(incoming()) && isOwnerUpdate(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'currentLevel', 'targetLevel', 'priority', 'targetDate', 'progress', 'hoursLogged', 'projectsCompleted', 'clientUpdatedAtMs', 'updatedAt']);
+      allow delete: if isValidId(skillId) && isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+    }
+
+    function isValidSkillResource(data) {
+      return data.keys().hasAll(['ownerId', 'skillId', 'type', 'title', 'completed', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'skillId', 'type', 'title', 'url', 'moduleName', 'notes', 'completed', 'durationMinutes', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.skillId is string && isValidId(data.skillId)
+        && data.type in ['youtube', 'course', 'website', 'pdf', 'exercise', 'project', 'note']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
+        && optStr(data, 'url', 500)
+        && optStr(data, 'moduleName', 140)
+        && optStr(data, 'notes', 8000)
+        && data.completed is bool
+        && optNum(data, 'durationMinutes')
+        && data.clientUpdatedAtMs is number;
+    }
+
+    match /skillResources/{resourceId} {
+      allow get: if isValidId(resourceId) && isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(resourceId) && isSignedIn() && isVerified() && isValidSkillResource(incoming()) && isOwnerCreate(incoming());
+      allow update: if isValidId(resourceId) && isSignedIn() && isVerified() && isValidSkillResource(incoming()) && isOwnerUpdate(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['skillId', 'type', 'title', 'url', 'moduleName', 'notes', 'completed', 'durationMinutes', 'clientUpdatedAtMs', 'updatedAt']);
+      allow delete: if isValidId(resourceId) && isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+    }
+
+    // Personal Finance
+    function isValidTransaction(data) {
+      return data.keys().hasAll(['ownerId', 'type', 'name', 'amount', 'currency', 'category', 'date', 'recurring', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'type', 'name', 'amount', 'currency', 'category', 'date', 'sourceOrMethod', 'recurring', 'notes', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.type in ['income', 'expense']
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 160
+        && data.amount is number && data.amount >= 0
+        && data.currency in ['USD', 'SOS']
+        && data.category is string && data.category.size() <= 80
+        && data.date is string && data.date.size() <= 24
+        && optStr(data, 'sourceOrMethod', 100)
+        && data.recurring is bool
+        && optStr(data, 'notes', 1000)
+        && data.clientUpdatedAtMs is number;
+    }
+
+    match /transactions/{txId} {
+      allow get: if isValidId(txId) && isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(txId) && isSignedIn() && isVerified() && isValidTransaction(incoming()) && isOwnerCreate(incoming());
+      allow update: if isValidId(txId) && isSignedIn() && isVerified() && isValidTransaction(incoming()) && isOwnerUpdate(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['type', 'name', 'amount', 'currency', 'category', 'date', 'sourceOrMethod', 'recurring', 'notes', 'clientUpdatedAtMs', 'updatedAt']);
+      allow delete: if isValidId(txId) && isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+    }
+
+    function isValidBudget(data) {
+      return data.keys().hasAll(['ownerId', 'category', 'period', 'limitAmount', 'currency', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'category', 'period', 'limitAmount', 'currency', 'warningThreshold', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 80
+        && data.period in ['weekly', 'monthly']
+        && data.limitAmount is number && data.limitAmount > 0
+        && data.currency in ['USD', 'SOS']
+        && optNum(data, 'warningThreshold')
+        && data.clientUpdatedAtMs is number;
+    }
+
+    match /budgets/{budgetId} {
+      allow get: if isValidId(budgetId) && isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(budgetId) && isSignedIn() && isVerified() && isValidBudget(incoming()) && isOwnerCreate(incoming());
+      allow update: if isValidId(budgetId) && isSignedIn() && isVerified() && isValidBudget(incoming()) && isOwnerUpdate(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['category', 'period', 'limitAmount', 'currency', 'warningThreshold', 'clientUpdatedAtMs', 'updatedAt']);
+      allow delete: if isValidId(budgetId) && isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+    }
+
+    function isValidSavingsGoal(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'targetAmount', 'currentAmount', 'currency', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'targetAmount', 'currentAmount', 'currency', 'targetDate', 'notes', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.targetAmount is number && data.targetAmount > 0
+        && data.currentAmount is number && data.currentAmount >= 0
+        && data.currency in ['USD', 'SOS']
+        && optStr(data, 'targetDate', 24)
+        && optStr(data, 'notes', 1000)
+        && data.clientUpdatedAtMs is number;
+    }
+
+    match /savingsGoals/{goalId} {
+      allow get: if isValidId(goalId) && isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(goalId) && isSignedIn() && isVerified() && isValidSavingsGoal(incoming()) && isOwnerCreate(incoming());
+      allow update: if isValidId(goalId) && isSignedIn() && isVerified() && isValidSavingsGoal(incoming()) && isOwnerUpdate(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'targetAmount', 'currentAmount', 'currency', 'targetDate', 'notes', 'clientUpdatedAtMs', 'updatedAt']);
+      allow delete: if isValidId(goalId) && isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+    }
+
+    function isValidDebt(data) {
+      return data.keys().hasAll(['ownerId', 'direction', 'counterparty', 'originalAmount', 'remainingAmount', 'currency', 'status', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'direction', 'counterparty', 'originalAmount', 'remainingAmount', 'currency', 'dueDate', 'status', 'notes', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.direction in ['owed_by_me', 'owed_to_me']
+        && data.counterparty is string && data.counterparty.size() >= 1 && data.counterparty.size() <= 140
+        && data.originalAmount is number && data.originalAmount > 0
+        && data.remainingAmount is number && data.remainingAmount >= 0
+        && data.currency in ['USD', 'SOS']
+        && optStr(data, 'dueDate', 24)
+        && data.status in ['open', 'partial', 'settled']
+        && optStr(data, 'notes', 1000)
+        && data.clientUpdatedAtMs is number;
+    }
+
+    match /debts/{debtId} {
+      allow get: if isValidId(debtId) && isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(debtId) && isSignedIn() && isVerified() && isValidDebt(incoming()) && isOwnerCreate(incoming());
+      allow update: if isValidId(debtId) && isSignedIn() && isVerified() && isValidDebt(incoming()) && isOwnerUpdate(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['direction', 'counterparty', 'originalAmount', 'remainingAmount', 'currency', 'dueDate', 'status', 'notes', 'clientUpdatedAtMs', 'updatedAt']);
+      allow delete: if isValidId(debtId) && isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+    }
+
+    // Health Management
+    function isValidHealthRecord(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'recordDate', 'docType', 'allowOfflineCache', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'recordDate', 'facility', 'docType', 'notes', 'fileId', 'fileName', 'aiSummary', 'allowOfflineCache', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
+        && data.recordDate is string && data.recordDate.size() <= 24
+        && optStr(data, 'facility', 140)
+        && data.docType in ['lab_report', 'prescription', 'imaging', 'clinical_note', 'other']
+        && optStr(data, 'notes', 6000)
+        && optStr(data, 'fileId', 128)
+        && optStr(data, 'fileName', 200)
+        && optStr(data, 'aiSummary', 12000)
+        && data.allowOfflineCache is bool
+        && data.clientUpdatedAtMs is number;
+    }
+
+    match /healthRecords/{recordId} {
+      allow get: if isValidId(recordId) && isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(recordId) && isSignedIn() && isVerified() && isValidHealthRecord(incoming()) && isOwnerCreate(incoming());
+      allow update: if isValidId(recordId) && isSignedIn() && isVerified() && isValidHealthRecord(incoming()) && isOwnerUpdate(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'recordDate', 'facility', 'docType', 'notes', 'fileId', 'fileName', 'aiSummary', 'allowOfflineCache', 'clientUpdatedAtMs', 'updatedAt']);
+      allow delete: if isValidId(recordId) && isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+    }
+
+    function isValidHealthMeasurement(data) {
+      return data.keys().hasAll(['ownerId', 'metricType', 'valuePrimary', 'unit', 'measuredAt', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'metricType', 'customLabel', 'valuePrimary', 'valueSecondary', 'unit', 'measuredAt', 'notes', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.metricType in ['blood_pressure', 'heart_rate', 'temperature', 'weight', 'glucose', 'custom']
+        && optStr(data, 'customLabel', 80)
+        && data.valuePrimary is number
+        && optNum(data, 'valueSecondary')
+        && data.unit is string && data.unit.size() <= 32
+        && data.measuredAt is string && data.measuredAt.size() <= 40
+        && optStr(data, 'notes', 1000)
+        && data.clientUpdatedAtMs is number;
+    }
+
+    match /healthMeasurements/{measurementId} {
+      allow get: if isValidId(measurementId) && isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(measurementId) && isSignedIn() && isVerified() && isValidHealthMeasurement(incoming()) && isOwnerCreate(incoming());
+      allow update: if isValidId(measurementId) && isSignedIn() && isVerified() && isValidHealthMeasurement(incoming()) && isOwnerUpdate(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['metricType', 'customLabel', 'valuePrimary', 'valueSecondary', 'unit', 'measuredAt', 'notes', 'clientUpdatedAtMs', 'updatedAt']);
+      allow delete: if isValidId(measurementId) && isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+    }
+
+    // Worship Management
+    function isValidPrayerLog(data) {
+      return data.keys().hasAll(['ownerId', 'date', 'fajr', 'dhuhr', 'asr', 'maghrib', 'isha', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'date', 'fajr', 'dhuhr', 'asr', 'maghrib', 'isha', 'notes', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.date is string && data.date.size() <= 24
+        && data.fajr in ['pending', 'on_time', 'late', 'missed']
+        && data.dhuhr in ['pending', 'on_time', 'late', 'missed']
+        && data.asr in ['pending', 'on_time', 'late', 'missed']
+        && data.maghrib in ['pending', 'on_time', 'late', 'missed']
+        && data.isha in ['pending', 'on_time', 'late', 'missed']
+        && optStr(data, 'notes', 1000)
+        && data.clientUpdatedAtMs is number;
+    }
+
+    match /prayerLogs/{logId} {
+      allow get: if isValidId(logId) && isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(logId) && isSignedIn() && isVerified() && isValidPrayerLog(incoming()) && isOwnerCreate(incoming());
+      allow update: if isValidId(logId) && isSignedIn() && isVerified() && isValidPrayerLog(incoming()) && isOwnerUpdate(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['date', 'fajr', 'dhuhr', 'asr', 'maghrib', 'isha', 'notes', 'clientUpdatedAtMs', 'updatedAt']);
+      allow delete: if isValidId(logId) && isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+    }
+
+    function isValidQuranLog(data) {
+      return data.keys().hasAll(['ownerId', 'surah', 'mode', 'completedAyahs', 'date', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'surah', 'ayahFrom', 'ayahTo', 'mode', 'targetAyahs', 'completedAyahs', 'reflection', 'date', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.surah is string && data.surah.size() >= 1 && data.surah.size() <= 80
+        && optNum(data, 'ayahFrom')
+        && optNum(data, 'ayahTo')
+        && data.mode in ['reading', 'memorization', 'revision']
+        && optNum(data, 'targetAyahs')
+        && data.completedAyahs is number && data.completedAyahs >= 0
+        && optStr(data, 'reflection', 4000)
+        && data.date is string && data.date.size() <= 24
+        && data.clientUpdatedAtMs is number;
+    }
+
+    match /quranLogs/{logId} {
+      allow get: if isValidId(logId) && isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(logId) && isSignedIn() && isVerified() && isValidQuranLog(incoming()) && isOwnerCreate(incoming());
+      allow update: if isValidId(logId) && isSignedIn() && isVerified() && isValidQuranLog(incoming()) && isOwnerUpdate(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['surah', 'ayahFrom', 'ayahTo', 'mode', 'targetAyahs', 'completedAyahs', 'reflection', 'date', 'clientUpdatedAtMs', 'updatedAt']);
+      allow delete: if isValidId(logId) && isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+    }
+
+    function isValidAdhkarLog(data) {
+      return data.keys().hasAll(['ownerId', 'type', 'title', 'completed', 'date', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'type', 'title', 'url', 'targetCount', 'completedCount', 'notes', 'completed', 'date', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.type in ['morning_adhkar', 'evening_adhkar', 'dhikr_goal', 'islamic_course']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
+        && optStr(data, 'url', 500)
+        && optNum(data, 'targetCount')
+        && optNum(data, 'completedCount')
+        && optStr(data, 'notes', 4000)
+        && data.completed is bool
+        && data.date is string && data.date.size() <= 24
+        && data.clientUpdatedAtMs is number;
+    }
+
+    match /adhkarLogs/{logId} {
+      allow get: if isValidId(logId) && isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(logId) && isSignedIn() && isVerified() && isValidAdhkarLog(incoming()) && isOwnerCreate(incoming());
+      allow update: if isValidId(logId) && isSignedIn() && isVerified() && isValidAdhkarLog(incoming()) && isOwnerUpdate(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['type', 'title', 'url', 'targetCount', 'completedCount', 'notes', 'completed', 'date', 'clientUpdatedAtMs', 'updatedAt']);
+      allow delete: if isValidId(logId) && isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+    }
+
+    // Daily Routine & Habits
+    function isValidTask(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'date', 'priority', 'recurring', 'completed', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'description', 'date', 'startTime', 'endTime', 'priority', 'category', 'recurring', 'reminderMinutes', 'completed', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
+        && optStr(data, 'description', 2000)
+        && data.date is string && data.date.size() <= 24
+        && optStr(data, 'startTime', 16)
+        && optStr(data, 'endTime', 16)
+        && data.priority in ['low', 'medium', 'high']
+        && optStr(data, 'category', 80)
+        && data.recurring in ['none', 'daily', 'weekly', 'monthly']
+        && optNum(data, 'reminderMinutes')
+        && data.completed is bool
+        && data.clientUpdatedAtMs is number;
+    }
+
+    match /tasks/{taskId} {
+      allow get: if isValidId(taskId) && isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(taskId) && isSignedIn() && isVerified() && isValidTask(incoming()) && isOwnerCreate(incoming());
+      allow update: if isValidId(taskId) && isSignedIn() && isVerified() && isValidTask(incoming()) && isOwnerUpdate(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'date', 'startTime', 'endTime', 'priority', 'category', 'recurring', 'reminderMinutes', 'completed', 'clientUpdatedAtMs', 'updatedAt']);
+      allow delete: if isValidId(taskId) && isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+    }
+
+    function isValidHabit(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'frequency', 'completedDates', 'currentStreak', 'bestStreak', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'frequency', 'targetPerWeek', 'category', 'completedDates', 'currentStreak', 'bestStreak', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.frequency in ['daily', 'weekly', 'custom']
+        && optNum(data, 'targetPerWeek')
+        && optStr(data, 'category', 80)
+        && data.completedDates is list && data.completedDates.size() <= 400
+        && (data.completedDates.size() == 0 || data.completedDates[0] is string)
+        && data.currentStreak is number && data.currentStreak >= 0
+        && data.bestStreak is number && data.bestStreak >= 0
+        && data.clientUpdatedAtMs is number;
+    }
+
+    match /habits/{habitId} {
+      allow get: if isValidId(habitId) && isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(habitId) && isSignedIn() && isVerified() && isValidHabit(incoming()) && isOwnerCreate(incoming());
+      allow update: if isValidId(habitId) && isSignedIn() && isVerified() && isValidHabit(incoming()) && isOwnerUpdate(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'frequency', 'targetPerWeek', 'category', 'completedDates', 'currentStreak', 'bestStreak', 'clientUpdatedAtMs', 'updatedAt']);
+      allow delete: if isValidId(habitId) && isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+    }
+
+    // Goals & Personal Growth
+    function isValidGoal(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'horizon', 'category', 'priority', 'status', 'progress', 'milestones', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'description', 'horizon', 'category', 'targetDate', 'priority', 'status', 'progress', 'milestones', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
+        && optStr(data, 'description', 2000)
+        && data.horizon in ['short', 'medium', 'long']
+        && data.category in ['personal', 'education', 'finance', 'health', 'skills', 'worship']
+        && optStr(data, 'targetDate', 24)
+        && data.priority in ['low', 'medium', 'high']
+        && data.status in ['active', 'completed', 'delayed', 'paused']
+        && data.progress is number && data.progress >= 0 && data.progress <= 100
+        && data.milestones is list && data.milestones.size() <= 50
+        && (data.milestones.size() == 0 || data.milestones[0] is map)
+        && data.clientUpdatedAtMs is number;
+    }
+
+    match /goals/{goalId} {
+      allow get: if isValidId(goalId) && isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(goalId) && isSignedIn() && isVerified() && isValidGoal(incoming()) && isOwnerCreate(incoming());
+      allow update: if isValidId(goalId) && isSignedIn() && isVerified() && isValidGoal(incoming()) && isOwnerUpdate(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'horizon', 'category', 'targetDate', 'priority', 'status', 'progress', 'milestones', 'clientUpdatedAtMs', 'updatedAt']);
+      allow delete: if isValidId(goalId) && isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+    }
+
+    function isValidJournalEntry(data) {
+      return data.keys().hasAll(['ownerId', 'date', 'entryType', 'title', 'content', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'date', 'entryType', 'title', 'content', 'mood', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.date is string && data.date.size() <= 24
+        && data.entryType in ['reflection', 'lesson', 'achievement', 'challenge', 'plan']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
+        && data.content is string && data.content.size() <= 10000
+        && optStr(data, 'mood', 40)
+        && data.clientUpdatedAtMs is number;
+    }
+
+    match /journalEntries/{entryId} {
+      allow get: if isValidId(entryId) && isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(entryId) && isSignedIn() && isVerified() && isValidJournalEntry(incoming()) && isOwnerCreate(incoming());
+      allow update: if isValidId(entryId) && isSignedIn() && isVerified() && isValidJournalEntry(incoming()) && isOwnerUpdate(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['date', 'entryType', 'title', 'content', 'mood', 'clientUpdatedAtMs', 'updatedAt']);
+      allow delete: if isValidId(entryId) && isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+    }
+
+    // Life Memories
+    function isValidPerson(data) {
+      return data.keys().hasAll(['ownerId', 'fullName', 'relationship', 'isDeceased', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'fullName', 'relationship', 'birthDate', 'isApproximateBirth', 'isDeceased', 'deathDate', 'isApproximateDeath', 'biography', 'photoFileId', 'notes', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 140
+        && data.relationship is string && data.relationship.size() <= 80
+        && optStr(data, 'birthDate', 40)
+        && optBool(data, 'isApproximateBirth')
+        && data.isDeceased is bool
+        && optStr(data, 'deathDate', 40)
+        && optBool(data, 'isApproximateDeath')
+        && optStr(data, 'biography', 8000)
+        && optStr(data, 'photoFileId', 128)
+        && optStr(data, 'notes', 4000)
+        && data.clientUpdatedAtMs is number;
+    }
+
+    match /people/{personId} {
+      allow get: if isValidId(personId) && isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(personId) && isSignedIn() && isVerified() && isValidPerson(incoming()) && isOwnerCreate(incoming());
+      allow update: if isValidId(personId) && isSignedIn() && isVerified() && isValidPerson(incoming()) && isOwnerUpdate(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'relationship', 'birthDate', 'isApproximateBirth', 'isDeceased', 'deathDate', 'isApproximateDeath', 'biography', 'photoFileId', 'notes', 'clientUpdatedAtMs', 'updatedAt']);
+      allow delete: if isValidId(personId) && isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+    }
+
+    function isValidMemory(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'eventDate', 'isApproximateDate', 'category', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'eventDate', 'isApproximateDate', 'category', 'location', 'description', 'relatedPersonIds', 'photoFileId', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
+        && data.eventDate is string && data.eventDate.size() <= 40
+        && data.isApproximateDate is bool
+        && data.category is string && data.category.size() <= 80
+        && optStr(data, 'location', 140)
+        && optStr(data, 'description', 8000)
+        && optStrList(data, 'relatedPersonIds', 30)
+        && optStr(data, 'photoFileId', 128)
+        && data.clientUpdatedAtMs is number;
+    }
+
+    match /memories/{memoryId} {
+      allow get: if isValidId(memoryId) && isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(memoryId) && isSignedIn() && isVerified() && isValidMemory(incoming()) && isOwnerCreate(incoming());
+      allow update: if isValidId(memoryId) && isSignedIn() && isVerified() && isValidMemory(incoming()) && isOwnerUpdate(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'eventDate', 'isApproximateDate', 'category', 'location', 'description', 'relatedPersonIds', 'photoFileId', 'clientUpdatedAtMs', 'updatedAt']);
+      allow delete: if isValidId(memoryId) && isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+    }
+
+    // AI Assistant Conversations & Approval Workflow
+    function isValidAIConversation(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'messages', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'messages', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
+        && data.messages is list && data.messages.size() <= 200
+        && (data.messages.size() == 0 || data.messages[0] is map)
+        && data.clientUpdatedAtMs is number;
+    }
+
+    match /aiConversations/{convId} {
+      allow get: if isValidId(convId) && isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(convId) && isSignedIn() && isVerified() && isValidAIConversation(incoming()) && isOwnerCreate(incoming());
+      allow update: if isValidId(convId) && isSignedIn() && isVerified() && isValidAIConversation(incoming()) && isOwnerUpdate(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'messages', 'clientUpdatedAtMs', 'updatedAt']);
+      allow delete: if isValidId(convId) && isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+    }
+
+    function isValidAIApproval(data) {
+      return data.keys().hasAll(['ownerId', 'actionType', 'module', 'summary', 'status', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'actionType', 'module', 'summary', 'payload', 'status', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.actionType is string && data.actionType.size() <= 80
+        && data.module is string && data.module.size() <= 80
+        && data.summary is string && data.summary.size() <= 500
+        && (!('payload' in data) || data.payload is map)
+        && data.status in ['pending', 'approved', 'rejected', 'executed']
+        && data.clientUpdatedAtMs is number;
+    }
+
+    match /aiApprovals/{approvalId} {
+      allow get: if isValidId(approvalId) && isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(approvalId) && isSignedIn() && isVerified() && isValidAIApproval(incoming()) && isOwnerCreate(incoming())
+        && incoming().status == 'pending';
+      allow update: if isValidId(approvalId) && isSignedIn() && isVerified() && isValidAIApproval(incoming()) && isOwnerUpdate(incoming())
+        && !(existing().status in ['executed', 'rejected'])
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'clientUpdatedAtMs', 'updatedAt']);
+      allow delete: if isValidId(approvalId) && isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+    }
+
+    // Notifications
+    function isValidNotification(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'category', 'read', 'dismissed', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'body', 'category', 'dueAt', 'read', 'dismissed', 'sourceModule', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
+        && optStr(data, 'body', 1000)
+        && data.category is string && data.category.size() <= 60
+        && optStr(data, 'dueAt', 40)
+        && data.read is bool
+        && data.dismissed is bool
+        && optStr(data, 'sourceModule', 60)
+        && data.clientUpdatedAtMs is number;
+    }
+
+    match /notifications/{notifId} {
+      allow get: if isValidId(notifId) && isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(notifId) && isSignedIn() && isVerified() && isValidNotification(incoming()) && isOwnerCreate(incoming());
+      allow update: if isValidId(notifId) && isSignedIn() && isVerified() && isValidNotification(incoming()) && isOwnerUpdate(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['read', 'dismissed', 'clientUpdatedAtMs', 'updatedAt']);
+      allow delete: if isValidId(notifId) && isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+    }
+
+    // Testing Feedback & Audit Logs
+    function isValidFeedbackLog(data) {
+      return data.keys().hasAll(['ownerId', 'type', 'module', 'title', 'status', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'type', 'module', 'title', 'details', 'status', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.type in ['bug', 'feature', 'audit']
+        && data.module is string && data.module.size() <= 80
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
+        && optStr(data, 'details', 4000)
+        && data.status in ['open', 'resolved', 'logged']
+        && data.clientUpdatedAtMs is number;
+    }
+
+    match /feedbackLogs/{feedbackId} {
+      allow get: if isValidId(feedbackId) && isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(feedbackId) && isSignedIn() && isVerified() && isValidFeedbackLog(incoming()) && isOwnerCreate(incoming());
+      allow update: if isValidId(feedbackId) && isSignedIn() && isVerified() && isValidFeedbackLog(incoming()) && isOwnerUpdate(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'details', 'clientUpdatedAtMs', 'updatedAt']);
+      allow delete: if isValidId(feedbackId) && isSignedIn() && isVerified() && existing().ownerId == request.auth.uid;
+    }
+  }
+}
